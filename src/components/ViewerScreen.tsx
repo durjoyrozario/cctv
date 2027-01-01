@@ -64,6 +64,10 @@ function ViewerFeedCard({
     torchSupported: boolean;
     motionEnabled: boolean;
     resolution: string;
+    zoom?: number;
+    zoomMin?: number;
+    zoomMax?: number;
+    zoomSupported?: boolean;
   }>({
     label: slot.label,
     facingMode: 'environment',
@@ -72,6 +76,8 @@ function ViewerFeedCard({
     torchSupported: false,
     motionEnabled: false,
     resolution: '',
+    zoom: 1,
+    zoomSupported: false,
   });
   const [mutedLocal, setMutedLocal] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
@@ -648,6 +654,25 @@ function ViewerFeedCard({
         </button>
 
         <div className="mx-1 hidden h-5 w-px bg-[#222938] sm:block" />
+
+        <div className="inline-flex items-center rounded-lg bg-[#0b0e14] p-0.5">
+          {[0.6, 1, 2].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              disabled={connState !== 'live'}
+              onClick={() => sendCommand({ type: 'set_zoom', zoom: preset })}
+              className={`min-h-[36px] rounded-md px-2 font-mono text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                Math.abs((remoteState.zoom ?? 1) - preset) < 0.12
+                  ? 'bg-slate-100 text-slate-950'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+              title={`Set camera zoom to ${preset}×`}
+            >
+              {preset}×
+            </button>
+          ))}
+        </div>
 
         <button
           type="button"

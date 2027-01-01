@@ -48,11 +48,27 @@ export type RemoteCommand =
   | { type: 'toggle_audio'; enabled: boolean }
   | { type: 'toggle_torch'; enabled: boolean }
   | { type: 'toggle_motion'; enabled: boolean }
+  | { type: 'set_zoom'; zoom: number }
   | { type: 'request_snapshot' }
   | { type: 'ping'; sentAt: number };
 
 export type CameraEvent =
-  | { type: 'state'; state: { facingMode: FacingMode; audioEnabled: boolean; torchEnabled: boolean; torchSupported: boolean; motionEnabled: boolean; label: string; resolution: ResolutionPreset } }
+  | {
+      type: 'state';
+      state: {
+        facingMode: FacingMode;
+        audioEnabled: boolean;
+        torchEnabled: boolean;
+        torchSupported: boolean;
+        motionEnabled: boolean;
+        label: string;
+        resolution: ResolutionPreset;
+        zoom?: number;
+        zoomMin?: number;
+        zoomMax?: number;
+        zoomSupported?: boolean;
+      };
+    }
   | { type: 'motion'; timestamp: string; level: number }
   | { type: 'snapshot'; dataUrl: string; width: number; height: number; capturedAt: string }
   | { type: 'pong'; sentAt: number };

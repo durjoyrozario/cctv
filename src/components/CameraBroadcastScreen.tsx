@@ -107,15 +107,23 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
     error: cameraError,
     torchSupported,
     torchEnabled,
+    zoomSupported,
+    zoomRange,
+    zoomValue,
+    zoomNotice,
+    videoDevices,
+    activeDeviceId,
     wakeLockActive,
     startStream,
     stopStream,
+    setZoom,
     toggleTorch,
     setAudioTrackEnabled,
   } = useCameraStream({
     resolution: settings.resolution,
     facingMode: settings.facingMode,
     audioEnabled: settings.audioEnabled,
+    defaultZoom: 0.6,
     onError: (msg) => {
       setStatusError(msg);
       setBroadcastStatus('error');
@@ -126,6 +134,12 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
   torchSupportedRef.current = torchSupported;
   const torchEnabledRef = useRef(torchEnabled);
   torchEnabledRef.current = torchEnabled;
+  const zoomSupportedRef = useRef(zoomSupported);
+  zoomSupportedRef.current = zoomSupported;
+  const zoomRangeRef = useRef(zoomRange);
+  zoomRangeRef.current = zoomRange;
+  const zoomValueRef = useRef(zoomValue);
+  zoomValueRef.current = zoomValue;
 
   // Live clock for CCTV overlay
   useEffect(() => {
@@ -173,6 +187,10 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
         motionEnabled: current.motionEnabled,
         label: current.label,
         resolution: current.resolution,
+        zoom: zoomValueRef.current,
+        zoomMin: zoomRangeRef.current.min,
+        zoomMax: zoomRangeRef.current.max,
+        zoomSupported: zoomSupportedRef.current,
       },
     };
     if (conn?.open) {
@@ -271,6 +289,22 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
     }
   }, [replaceStreamTrackForViewers, sendStateToViewer, startStream, streamRef]);
 
+  const handleSetZoom = useCallback(async (target: number) => {
+    const result = await setZoom(target);
+    if (result.switchedStream) {
+      replaceStreamTrackForViewers(result.switchedStream);
+    }
+    window.setTimeout(() => sendStateToViewer(), 120);
+  }, [replaceStreamTrackForViewers, sendStateToViewer, setZoom]);
+
+  const handleSelectLens = useCallback(async (deviceId: string) => {
+    const next = await startStream({ deviceId });
+    if (next) {
+      replaceStreamTrackForViewers(next);
+      window.setTimeout(() => sendStateToViewer(), 250);
+    }
+  }, [replaceStreamTrackForViewers, sendStateToViewer, startStream]);
+
   const handleRemoteCommand = useCallback(async (cmd: RemoteCommand, conn: DataConnection) => {
     if (cmd.type === 'switch_camera') {
       await handleSwitchCamera();
@@ -281,6 +315,8 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
     } else if (cmd.type === 'toggle_motion') {
       setSettings((prev) => ({ ...prev, motionEnabled: cmd.enabled }));
       window.setTimeout(() => sendStateToViewer(), 50);
+    } else if (cmd.type === 'set_zoom') {
+      await handleSetZoom(cmd.zoom);
     } else if (cmd.type === 'request_snapshot') {
       const snap = handleManualSnapshot('remote');
       if (snap && conn.open) {
@@ -297,7 +333,7 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
         conn.send({ type: 'pong', sentAt: cmd.sentAt } satisfies CameraEvent);
       }
     }
-  }, [handleManualSnapshot, handleSwitchCamera, handleToggleAudio, handleToggleTorch, sendStateToViewer]);
+  }, [handleManualSnapshot, handleSetZoom, handleSwitchCamera, handleToggleAudio, handleToggleTorch, sendStateToViewer]);
 
   const destroyPeer = useCallback(() => {
     viewersRef.current.forEach((v) => {
@@ -829,6 +865,23 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
                     onClick={(e) => e.stopPropagation()}
                     className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-4 pb-5 pt-10"
                   >
+                    <div className="inline-flex items-center rounded-xl bg-black/55 p-0.5 backdrop-blur-sm">
+                      {[0.6, 1, 2].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => void handleSetZoom(preset)}
+                          className={`min-h-[36px] rounded-lg px-2.5 font-mono text-xs font-medium transition-colors ${
+                            Math.abs(zoomValue - preset) < 0.12
+                              ? 'bg-slate-100 text-slate-950'
+                              : 'text-white/80 hover:text-white'
+                          }`}
+                        >
+                          {preset}×
+                        </button>
+                      ))}
+                    </div>
+
                     <button
                       type="button"
                       onClick={handleToggleRecord}
@@ -1131,6 +1184,77 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
                 <p className="mt-1 font-mono text-[11px] text-slate-500">
                   Last event: {formatClock(new Date(lastMotionAt))}
                 </p>
+              )}
+            </div>
+
+            {/* Camera Zoom & Ultrawide 0.6x Row */}
+            <div className="border-t border-[#1e2533] pt-4 sm:col-span-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-medium text-slate-400">Zoom</span>
+                  <div className="inline-flex rounded-xl border border-[#222938] bg-[#0b0e14] p-1">
+                    {[0.6, 1, 2].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={!stream}
+                        onClick={() => void handleSetZoom(preset)}
+                        className={`min-h-[34px] rounded-lg px-3 font-mono text-xs font-medium transition-colors disabled:opacity-40 ${
+                          Math.abs(zoomValue - preset) < 0.12
+                            ? 'bg-slate-100 text-slate-950'
+                            : 'text-slate-400 hover:text-slate-100'
+                        }`}
+                      >
+                        {preset}×
+                      </button>
+                    ))}
+                  </div>
+                  <span className="font-mono text-xs tabular-nums text-slate-300">
+                    {zoomValue.toFixed(1)}×
+                  </span>
+                </div>
+
+                {zoomSupported && zoomRange.max > zoomRange.min && (
+                  <div className="flex flex-1 items-center gap-2 sm:max-w-xs">
+                    <span className="font-mono text-[11px] tabular-nums text-slate-500">{zoomRange.min}×</span>
+                    <input
+                      type="range"
+                      min={zoomRange.min}
+                      max={zoomRange.max}
+                      step={zoomRange.step || 0.1}
+                      value={Math.min(zoomRange.max, Math.max(zoomRange.min, zoomValue))}
+                      onChange={(e) => void handleSetZoom(Number(e.target.value))}
+                      className="flex-1 accent-blue-500"
+                      aria-label="Camera zoom"
+                    />
+                    <span className="font-mono text-[11px] tabular-nums text-slate-500">{zoomRange.max}×</span>
+                  </div>
+                )}
+              </div>
+
+              {zoomNotice && (
+                <p className="mt-2 text-xs text-amber-300">{zoomNotice}</p>
+              )}
+
+              {videoDevices.length > 1 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-slate-500">Lens:</span>
+                  {videoDevices.map((dev, idx) => (
+                    <button
+                      key={dev.deviceId}
+                      type="button"
+                      onClick={() => void handleSelectLens(dev.deviceId)}
+                      className={`min-h-[34px] max-w-[200px] truncate rounded-lg border px-2.5 text-xs transition-colors ${
+                        activeDeviceId === dev.deviceId
+                          ? 'border-blue-500/70 bg-blue-950/50 text-blue-200'
+                          : 'border-[#222938] bg-[#0b0e14] text-slate-400 hover:text-slate-100'
+                      }`}
+                      title={dev.label}
+                    >
+                      {dev.label || `Lens ${idx + 1}`}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           </div>
