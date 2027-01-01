@@ -27,10 +27,16 @@ export function roomCodeToPeerId(code: string): string {
 }
 
 export function buildWatchUrl(code: string): string {
+  const clean = normalizeRoomCode(code);
+  const host = window.location.hostname;
+  // Inside Capacitor APK (https://localhost) return plain code so any device can scan & connect directly
+  if (!host || host === 'localhost' || host === '127.0.0.1') {
+    return clean;
+  }
   const url = new URL(window.location.href);
   url.search = '';
   url.hash = '';
-  url.searchParams.set('watch', normalizeRoomCode(code));
+  url.searchParams.set('watch', clean);
   return url.toString();
 }
 

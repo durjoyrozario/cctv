@@ -8,10 +8,10 @@ export const COPY = {
       camera: 'Camera',
       viewer: 'Viewer',
       snapshots: 'Snapshots',
-      guide: 'GitHub Guide',
+      guide: 'APK Guide',
     },
     primaryAction: 'Start Camera',
-    heroKicker: 'Peer-to-peer WiFi CCTV · Static GitHub Pages ready',
+    heroKicker: 'Peer-to-peer WiFi CCTV · GitHub Release APK ready',
     heroTitle: 'Turn any spare phone into a live WiFi CCTV camera.',
     heroSubtitle:
       'Open CamLink on one phone to broadcast its camera, and open the same page on any phone or laptop on the same WiFi to watch live video directly device-to-device.',
@@ -26,8 +26,8 @@ export const COPY = {
     steps: [
       {
         num: '01.',
-        title: 'Host once on GitHub Pages',
-        desc: 'Free HTTPS hosting gives phones permission to use the camera and microphone in any modern browser.',
+        title: 'Build Release APK on GitHub',
+        desc: 'Push to main and GitHub Actions automatically builds a signed CamLink-CCTV.apk in Releases with no Pages setup.',
       },
       {
         num: '02.',
@@ -118,8 +118,8 @@ export const COPY = {
       sourceRemote: 'Remote capture',
     },
     guide: {
-      title: 'Deploy to GitHub Pages',
-      subtitle: 'CamLink is a 100% static Vite web app. You can host it free on GitHub Pages with HTTPS enabled automatically.',
+      title: 'Download Release APK from GitHub',
+      subtitle: 'GitHub Actions automatically builds a signed Android release APK and publishes it under Releases—no GitHub Pages required.',
     },
     footerNote: 'Peer-to-peer WebRTC · Video stays on your local WiFi when devices share a network',
   },
@@ -130,10 +130,10 @@ export const COPY = {
       camera: 'ক্যামেরা',
       viewer: 'ভিউয়ার',
       snapshots: 'স্ন্যাপশট',
-      guide: 'GitHub গাইড',
+      guide: 'APK গাইড',
     },
     primaryAction: 'ক্যামেরা চালু করুন',
-    heroKicker: 'পিয়ার-টু-পিয়ার WiFi CCTV · GitHub Pages রেডি',
+    heroKicker: 'পিয়ার-টু-পিয়ার WiFi CCTV · GitHub Release APK রেডি',
     heroTitle: 'যেকোনো ফোনকে বানিয়ে ফেলুন লাইভ WiFi CCTV ক্যামেরা।',
     heroSubtitle:
       'একটি ফোনে CamLink খুলে ক্যামেরা চালু করুন, আর একই WiFi নেটওয়ার্কে থাকা অন্য ফোন বা ল্যাপটপ থেকে সরাসরি ভিডিও দেখুন। কোনো সার্ভার বা অ্যাকাউন্ট লাগবে না।',
@@ -148,8 +148,8 @@ export const COPY = {
     steps: [
       {
         num: '01.',
-        title: 'GitHub Pages-এ হোস্ট করুন',
-        desc: 'ফ্রি HTTPS থাকার কারণে যেকোনো ফোনের ব্রাউজার ক্যামেরা ও মাইক্রোফোন ব্যবহারের অনুমতি দেয়।',
+        title: 'GitHub থেকে Release APK নিন',
+        desc: 'GitHub Pages ছাড়াই main ব্রাঞ্চে পুশ করলে স্বয়ংক্রিয়ভাবে সাইনড CamLink-CCTV.apk তৈরি হয়ে Releases-এ চলে যাবে।',
       },
       {
         num: '02.',
@@ -240,8 +240,8 @@ export const COPY = {
       sourceRemote: 'রিমোট ক্যাপচার',
     },
     guide: {
-      title: 'GitHub Pages-এ আপলোড গাইড',
-      subtitle: 'CamLink একটি সম্পূর্ণ স্ট্যাটিক ওয়েব অ্যাপ। GitHub Pages-এ ফ্রি HTTPS সহ সহজেই লাইভ করা যায়।',
+      title: 'GitHub Release APK গাইড',
+      subtitle: 'GitHub Pages ছাড়াই GitHub Actions স্বয়ংক্রিয়ভাবে সাইনড Android Release APK বানিয়ে Releases ট্যাবে আপলোড করে।',
     },
     footerNote: 'পিয়ার-টু-পিয়ার WebRTC · একই WiFi-তে ভিডিও সরাসরি ডিভাইস থেকে ডিভাইসে যায়',
   },
