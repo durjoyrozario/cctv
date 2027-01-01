@@ -42,6 +42,7 @@ import {
 } from '../utils/room';
 import { QrCodeDisplay } from './QrCodeDisplay';
 import { OfflinePairingModal } from './OfflinePairingModal';
+import { lockScreenOrientation, unlockScreenOrientation } from '../utils/orientation';
 
 interface CameraBroadcastScreenProps {
   lang: Language;
@@ -433,11 +434,7 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
       }
     }
     setIsRecording(false);
-    try {
-      screen.orientation?.unlock?.();
-    } catch {
-      // ignore
-    }
+    unlockScreenOrientation();
     setIsNativeLandscape(false);
     setRotation(0);
     setIsFullscreen(false);
@@ -460,27 +457,13 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
   };
 
   const lockLandscape = useCallback(async (): Promise<boolean> => {
-    try {
-      const orientation = screen.orientation as ScreenOrientation & {
-        lock?: (mode: string) => Promise<void>;
-      };
-      if (orientation?.lock) {
-        await orientation.lock('landscape');
-        setIsNativeLandscape(true);
-        return true;
-      }
-    } catch {
-      // Orientation lock unsupported
-    }
-    return false;
+    const locked = await lockScreenOrientation('landscape');
+    if (locked) setIsNativeLandscape(true);
+    return locked;
   }, []);
 
   const unlockOrientation = useCallback(() => {
-    try {
-      screen.orientation?.unlock?.();
-    } catch {
-      // ignore
-    }
+    unlockScreenOrientation();
     setIsNativeLandscape(false);
   }, []);
 
@@ -532,23 +515,19 @@ export function CameraBroadcastScreen({ lang, onSaveSnapshot }: CameraBroadcastS
 
   const handleRotate = async () => {
     if (isFullscreen && isNativeLandscape) {
-      unlockOrientation();
-      try {
-        const orientation = screen.orientation as ScreenOrientation & {
-          lock?: (mode: string) => Promise<void>;
-        };
-        await orientation?.lock?.('portrait');
-      } catch {
+      const lockedPortrait = await lockScreenOrientation('portrait');
+      setIsNativeLandscape(false);
+      if (!lockedPortrait) {
         setRotation((r) => (((r + 90) % 360) as 0 | 90 | 180 | 270));
+      } else {
+        setRotation(0);
       }
       return;
     }
-    if (isFullscreen) {
-      const locked = await lockLandscape();
-      if (locked) {
-        setRotation(0);
-        return;
-      }
+    const locked = await lockLandscape();
+    if (locked) {
+      setRotation(0);
+      return;
     }
     setRotation((r) => (((r + 90) % 360) as 0 | 90 | 180 | 270));
   };

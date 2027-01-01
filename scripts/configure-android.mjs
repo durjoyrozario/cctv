@@ -9,7 +9,7 @@ const mainActivityPath = path.join(
   'app/src/main/java/com/camlink/wificctv/MainActivity.java'
 );
 
-// 1. Patch AndroidManifest.xml with camera, mic, WiFi, and wake lock permissions
+// 1. Patch AndroidManifest.xml with camera, mic, WiFi, wake lock permissions & full rotation config
 if (fs.existsSync(manifestPath)) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
 
@@ -35,18 +35,41 @@ if (fs.existsSync(manifestPath)) {
     );
   }
 
+  // Ensure MainActivity rotates smoothly with sensor and never restarts WebRTC broadcast on rotation
+  if (!manifest.includes('android:screenOrientation=')) {
+    manifest = manifest.replace(
+      /android:name="\.MainActivity"/,
+      'android:name=".MainActivity"\n            android:screenOrientation="fullSensor"'
+    );
+  } else {
+    manifest = manifest.replace(
+      /android:screenOrientation="[^"]*"/,
+      'android:screenOrientation="fullSensor"'
+    );
+  }
+
+  if (manifest.includes('android:configChanges=')) {
+    manifest = manifest.replace(
+      /android:configChanges="[^"]*"/,
+      'android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"'
+    );
+  }
+
   fs.writeFileSync(manifestPath, manifest, 'utf8');
-  console.log('Patched AndroidManifest.xml with CCTV permissions.');
+  console.log('Patched AndroidManifest.xml with CCTV permissions and fullSensor rotation.');
 }
 
-// 2. Patch MainActivity.java to keep screen awake and request runtime camera/audio permissions
+// 2. Patch MainActivity.java to keep screen awake, request camera/audio permissions, and expose native orientation bridge
 if (fs.existsSync(mainActivityPath)) {
   const mainActivitySource = `package com.camlink.wificctv;
 
 import android.Manifest;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
@@ -60,7 +83,34 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        registerNativeOrientationBridge();
         requestMediaPermissionsIfNeeded();
+    }
+
+    private void registerNativeOrientationBridge() {
+        try {
+            WebView webView = getBridge().getWebView();
+            if (webView != null) {
+                webView.addJavascriptInterface(new OrientationBridge(), "CamLinkNative");
+            }
+        } catch (Exception ignored) {
+            // Bridge not initialized yet
+        }
+    }
+
+    private class OrientationBridge {
+        @JavascriptInterface
+        public void setOrientation(final String mode) {
+            runOnUiThread(() -> {
+                if ("landscape".equals(mode)) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                } else if ("portrait".equals(mode)) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+                }
+            });
+        }
     }
 
     private void requestMediaPermissionsIfNeeded() {
@@ -85,7 +135,7 @@ public class MainActivity extends BridgeActivity {
 }
 `;
   fs.writeFileSync(mainActivityPath, mainActivitySource, 'utf8');
-  console.log('Patched MainActivity.java with keep-screen-on and runtime camera permissions.');
+  console.log('Patched MainActivity.java with keep-screen-on, runtime permissions, and CamLinkNative orientation bridge.');
 }
 
 // 3. Patch android/app/build.gradle so assembleRelease produces a signed, directly installable APK
