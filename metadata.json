@@ -1,0 +1,6 @@
+{
+  "name": "CamLink WiFi CCTV",
+  "description": "Turn any phone into a live peer-to-peer CCTV camera and watch it from other devices on the same WiFi network. Built to deploy cleanly on GitHub Pages.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
