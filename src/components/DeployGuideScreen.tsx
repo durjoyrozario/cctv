@@ -58,12 +58,12 @@ export function DeployGuideScreen({ lang }: DeployGuideScreenProps) {
             <Download className="mt-0.5 h-5 w-5 shrink-0 text-blue-400" />
             <div>
               <h2 className="text-base font-semibold text-slate-100">
-                {lang === 'bn' ? '১. GitHub-এ পুশ করুন (Pages ছাড়াই)' : '01. Push to GitHub (no Pages needed)'}
+                {lang === 'bn' ? '১. GitHub-এ পুশ করুন (APK + Pages দুটোই)' : '01. Push to GitHub (APK + Pages together)'}
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
                 {lang === 'bn'
-                  ? 'পুরনো GitHub Pages ওয়ার্কফ্লো সরিয়ে .github/workflows/build-apk.yml যোগ করা হয়েছে। কোডটি main ব্রাঞ্চে সিঙ্ক করলেই GitHub নিজেই Release APK বিল্ড করা শুরু করবে।'
-                  : 'The old GitHub Pages workflow has been replaced with .github/workflows/build-apk.yml. Every push to main automatically builds a signed Android release APK.'}
+                  ? 'এখন .github/workflows/build-apk.yml (Release APK) এবং .github/workflows/deploy-pages.yml (GitHub Pages) দুটি আলাদা ফাইল হিসেবে রাখা আছে। GitHub Pages চালু করতে Settings → Pages → Source থেকে GitHub Actions সিলেক্ট করুন।'
+                  : 'Both .github/workflows/build-apk.yml (signed Release APK) and .github/workflows/deploy-pages.yml (GitHub Pages web app) run independently on push to main. To enable the web URL, pick GitHub Actions under Settings → Pages → Source.'}
               </p>
             </div>
           </div>
