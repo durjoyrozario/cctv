@@ -7,11 +7,14 @@ import {
   Flashlight,
   LayoutGrid,
   Maximize2,
+  Minimize2,
   Mic,
   MicOff,
   MonitorPlay,
   QrCode,
   RefreshCw,
+  RotateCw,
+  Scan,
   Square,
   SwitchCamera,
   Volume2,
@@ -72,6 +75,11 @@ function ViewerFeedCard({
   const [mutedLocal, setMutedLocal] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
+  const [fitMode, setFitMode] = useState<'contain' | 'cover'>('contain');
+  const [showOverlay, setShowOverlay] = useState(true);
+  const [isNativeLandscape, setIsNativeLandscape] = useState(false);
   const [stats, setStats] = useState<StreamStats>({
     width: 0,
     height: 0,
@@ -280,6 +288,99 @@ function ViewerFeedCard({
     });
   };
 
+  const lockLandscape = useCallback(async (): Promise<boolean> => {
+    try {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (mode: string) => Promise<void>;
+      };
+      if (orientation?.lock) {
+        await orientation.lock('landscape');
+        setIsNativeLandscape(true);
+        return true;
+      }
+    } catch {
+      // Orientation lock unsupported (e.g. desktop / iOS Safari)
+    }
+    return false;
+  }, []);
+
+  const unlockOrientation = useCallback(() => {
+    try {
+      screen.orientation?.unlock?.();
+    } catch {
+      // ignore
+    }
+    setIsNativeLandscape(false);
+  }, []);
+
+  const enterFullscreen = useCallback(
+    async (autoLandscape = true) => {
+      setIsFullscreen(true);
+      setShowOverlay(true);
+      const el = cardRef.current;
+      if (el && !document.fullscreenElement && el.requestFullscreen) {
+        try {
+          await el.requestFullscreen();
+        } catch {
+          // CSS fixed fullscreen fallback stays active
+        }
+      }
+      if (autoLandscape) {
+        const locked = await lockLandscape();
+        // If native orientation lock is unavailable on a portrait screen, rotate video 90° so it fills landscape
+        if (!locked && window.innerHeight > window.innerWidth) {
+          setRotation(90);
+        } else if (locked) {
+          setRotation(0);
+        }
+      }
+    },
+    [lockLandscape]
+  );
+
+  const exitFullscreen = useCallback(async () => {
+    unlockOrientation();
+    setRotation(0);
+    setIsFullscreen(false);
+    setShowOverlay(true);
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // ignore
+      }
+    }
+  }, [unlockOrientation]);
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      if (!document.fullscreenElement && isFullscreen) {
+        // Allow CSS-only fullscreen to persist on devices without Fullscreen API;
+        // only unlock orientation if browser exited native fullscreen via gesture/Back.
+        unlockOrientation();
+        setIsFullscreen(false);
+        setRotation(0);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen) {
+        void exitFullscreen();
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [exitFullscreen, isFullscreen, unlockOrientation]);
+
+  useEffect(() => {
+    return () => {
+      unlockOrientation();
+    };
+  }, [unlockOrientation]);
+
   const handleToggleRecord = () => {
     if (isRecording) {
       try {
@@ -320,16 +421,43 @@ function ViewerFeedCard({
 
     recorder.start(500);
     setIsRecording(true);
+    // Open fullscreen landscape automatically when recording starts
+    if (!isFullscreen) {
+      void enterFullscreen(true);
+    } else {
+      setShowOverlay(true);
+    }
   };
 
   const handleFullscreen = () => {
-    const el = cardRef.current;
-    if (!el) return;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
+    if (isFullscreen) {
+      void exitFullscreen();
     } else {
-      void el.requestFullscreen?.();
+      void enterFullscreen(true);
     }
+  };
+
+  const handleRotate = async () => {
+    if (isFullscreen && isNativeLandscape) {
+      unlockOrientation();
+      try {
+        const orientation = screen.orientation as ScreenOrientation & {
+          lock?: (mode: string) => Promise<void>;
+        };
+        await orientation?.lock?.('portrait');
+      } catch {
+        setRotation((r) => (((r + 90) % 360) as 0 | 90 | 180 | 270));
+      }
+      return;
+    }
+    if (isFullscreen) {
+      const locked = await lockLandscape();
+      if (locked) {
+        setRotation(0);
+        return;
+      }
+    }
+    setRotation((r) => (((r + 90) % 360) as 0 | 90 | 180 | 270));
   };
 
   const routeLabel =
@@ -341,49 +469,80 @@ function ViewerFeedCard({
       ? copy.viewer.relayRoute
       : copy.viewer.unknownRoute;
 
+  const isRotatedSideways = rotation === 90 || rotation === 270;
+  const rotateClass =
+    rotation === 90
+      ? 'rotate-90'
+      : rotation === 180
+      ? 'rotate-180'
+      : rotation === 270
+      ? '-rotate-90'
+      : '';
+
   return (
     <article
       ref={cardRef}
-      className="flex flex-col overflow-hidden rounded-2xl border border-[#222938] bg-[#131720]"
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-hidden bg-black'
+          : 'flex flex-col overflow-hidden rounded-2xl border border-[#222938] bg-[#131720]'
+      }
     >
-      {/* Top Feed Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#1e2533] px-4 py-2.5 text-xs">
-        <div className="flex min-w-0 items-center gap-2">
-          {connState === 'live' && <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />}
-          <span className="truncate font-semibold text-slate-100">{remoteState.label || slot.label}</span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="shrink-0 font-mono text-blue-400">{slot.roomCode}</span>
+      {/* Top Feed Header (hidden in fullscreen; replaced by floating overlay) */}
+      {!isFullscreen && (
+        <div className="flex items-center justify-between gap-2 border-b border-[#1e2533] px-4 py-2.5 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            {connState === 'live' && <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />}
+            <span className="truncate font-semibold text-slate-100">{remoteState.label || slot.label}</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="shrink-0 font-mono text-blue-400">{slot.roomCode}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+              title="Reconnect"
+              aria-label="Reconnect camera"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(slot.id)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-red-400"
+              title={copy.viewer.disconnect}
+              aria-label={copy.viewer.disconnect}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setRetryKey((k) => k + 1)}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
-            title="Reconnect"
-            aria-label="Reconnect camera"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onRemove(slot.id)}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-red-400"
-            title={copy.viewer.disconnect}
-            aria-label={copy.viewer.disconnect}
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Video Surface */}
-      <div className="relative aspect-video w-full bg-black">
+      <div
+        onClick={() => {
+          if (isFullscreen) setShowOverlay((v) => !v);
+        }}
+        className={
+          isFullscreen
+            ? 'relative flex flex-1 items-center justify-center overflow-hidden bg-black'
+            : 'relative flex aspect-video w-full items-center justify-center overflow-hidden bg-black'
+        }
+      >
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted={mutedLocal}
-          className="h-full w-full object-contain"
+          className={`transition-transform duration-200 ${rotateClass} ${
+            fitMode === 'cover' ? 'object-cover' : 'object-contain'
+          } ${
+            isFullscreen && isRotatedSideways
+              ? 'h-[100dvw] w-[100dvh] max-w-none shrink-0'
+              : 'h-full w-full'
+          }`}
         />
 
         {connState !== 'live' && (
@@ -406,44 +565,73 @@ function ViewerFeedCard({
           </div>
         )}
 
-        {connState === 'live' && (
+        {connState === 'live' && (!isFullscreen || showOverlay) && (
           <>
-            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/30 to-transparent px-4 py-2.5 text-[11px] text-white/90">
+            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/35 to-transparent px-4 py-3 text-[11px] text-white/95">
               <div className="flex items-center gap-2">
-                {isRecording && (
+                {isRecording ? (
                   <span className="inline-flex items-center gap-1.5 font-mono text-red-400">
                     <span className="h-2 w-2 rounded-full bg-red-500" />
                     REC {Math.floor(recordSeconds / 60).toString().padStart(2, '0')}:
                     {(recordSeconds % 60).toString().padStart(2, '0')}
                   </span>
+                ) : (
+                  <span>
+                    {isFullscreen ? `${remoteState.label || slot.label} · ` : ''}
+                    {routeLabel}
+                  </span>
                 )}
-                {!isRecording && <span>{routeLabel}</span>}
               </div>
-              <span className="font-mono tabular-nums">{clock}</span>
+              <div className="flex items-center gap-3">
+                <span className="font-mono tabular-nums">{clock}</span>
+                {isFullscreen && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void exitFullscreen();
+                    }}
+                    className="pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-lg bg-black/60 text-white backdrop-blur-sm hover:bg-black/80"
+                    aria-label="Exit fullscreen"
+                  >
+                    <Minimize2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {motionNotice && (
-              <div className="pointer-events-none absolute left-4 top-10 rounded-lg border border-amber-500/60 bg-amber-950/85 px-2.5 py-1 text-[11px] font-medium text-amber-200">
+              <div className="pointer-events-none absolute left-4 top-12 rounded-lg border border-amber-500/60 bg-amber-950/85 px-2.5 py-1 text-[11px] font-medium text-amber-200">
                 {motionNotice}
               </div>
             )}
 
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-4 py-2.5 font-mono text-[11px] tabular-nums text-white/85">
-              <span>
-                {stats.width > 0 ? `${stats.width}×${stats.height}` : remoteState.resolution || '—'}
-                {stats.fps > 0 ? ` · ${stats.fps} fps` : ''}
-              </span>
-              <span>
-                {stats.bitrateKbps > 0 ? `${stats.bitrateKbps} kbps` : '—'}
-                {stats.rttMs !== null ? ` · ${stats.rttMs} ms` : ''}
-              </span>
-            </div>
+            {!isFullscreen && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-4 py-2.5 font-mono text-[11px] tabular-nums text-white/85">
+                <span>
+                  {stats.width > 0 ? `${stats.width}×${stats.height}` : remoteState.resolution || '—'}
+                  {stats.fps > 0 ? ` · ${stats.fps} fps` : ''}
+                </span>
+                <span>
+                  {stats.bitrateKbps > 0 ? `${stats.bitrateKbps} kbps` : '—'}
+                  {stats.rttMs !== null ? ` · ${stats.rttMs} ms` : ''}
+                </span>
+              </div>
+            )}
           </>
         )}
       </div>
 
-      {/* Interactive Viewer + Remote Control Toolbar */}
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-[#1e2533] p-2.5">
+      {/* Interactive Viewer + Remote Control Toolbar (floating overlay in fullscreen) */}
+      {(!isFullscreen || showOverlay) && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={
+            isFullscreen
+              ? 'absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-4 pb-5 pt-10'
+              : 'flex flex-wrap items-center gap-1.5 border-t border-[#1e2533] p-2.5'
+          }
+        >
         <button
           type="button"
           onClick={() => setMutedLocal((m) => !m)}
@@ -538,14 +726,40 @@ function ViewerFeedCard({
 
         <button
           type="button"
+          onClick={() => void handleRotate()}
+          disabled={connState !== 'live'}
+          title="Rotate video / landscape"
+          className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-[#0b0e14] text-slate-300 transition-colors hover:bg-[#1a2230] disabled:opacity-40"
+          aria-label="Rotate video"
+        >
+          <RotateCw className="h-3.5 w-3.5" />
+        </button>
+
+        {isFullscreen && (
+          <button
+            type="button"
+            onClick={() => setFitMode((m) => (m === 'contain' ? 'cover' : 'contain'))}
+            disabled={connState !== 'live'}
+            title={fitMode === 'contain' ? 'Fill screen' : 'Fit video'}
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#0b0e14] px-3 text-xs font-medium text-slate-200 transition-colors hover:bg-[#1a2230] disabled:opacity-40"
+            aria-label="Toggle fit or fill"
+          >
+            <Scan className="h-3.5 w-3.5" />
+            <span>{fitMode === 'contain' ? 'Fill' : 'Fit'}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
           onClick={handleFullscreen}
           disabled={connState !== 'live'}
-          className="ml-auto inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-[#0b0e14] text-slate-300 transition-colors hover:bg-[#1a2230] disabled:opacity-40"
-          aria-label={copy.viewer.fullscreen}
+          className={`${isFullscreen ? '' : 'ml-auto '}inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-[#0b0e14] text-slate-300 transition-colors hover:bg-[#1a2230] disabled:opacity-40`}
+          aria-label={isFullscreen ? 'Exit fullscreen' : copy.viewer.fullscreen}
         >
-          <Maximize2 className="h-3.5 w-3.5" />
+          {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
         </button>
       </div>
+      )}
     </article>
   );
 }
